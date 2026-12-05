@@ -543,6 +543,8 @@ def get_request_detail(
     req = db.get(PurchaseRequest, request_id)
     if not req or req.is_deleted:
         raise HTTPException(404, "Request not found")
+    if user.role != "admin" and req.requested_by_user_id != user.id:
+        raise HTTPException(403, "Not authorized")
     # Payment summary
     total_paid = sum(p.paid_amount for p in req.payments)
     return {

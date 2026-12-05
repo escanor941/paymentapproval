@@ -7,7 +7,12 @@ const ownTableBody = document.querySelector('#ownTable tbody');
 const awaitingTableBody = document.querySelector('#awaitingTable tbody');
 const awaitingSection = document.getElementById('awaitingSection');
 const flashBox = document.getElementById('factoryFlash');
+const standaloneBillForm = document.getElementById('standaloneBillForm');
 
+const activeFactorySelect = document.getElementById('activeFactoryId');
+const activeFactoryId = () => activeFactorySelect?.value || '';
+let requestLoadSequence = 0;
+let completionDetailSequence = 0;
 let geoWarned = false;
 
 // ---- Status-change notification system ----
@@ -150,10 +155,14 @@ function showToast(message, type = 'success') {
   }, 2600);
 }
 
-function showFlash(message, type = 'success') {
-  if (!flashBox) return;
-  flashBox.innerHTML = `<div class="alert alert-${type} py-2 mb-0">${message}</div>`;
-  setTimeout(() => { flashBox.innerHTML = ''; }, 4000);
+function showFlash(message, type = 'success', box = flashBox) {
+  if (!box) return;
+  const alert = document.createElement('div');
+  alert.className = `alert alert-${type} py-2 mb-0`;
+  alert.textContent = message;
+  box.textContent = '';
+  box.appendChild(alert);
+  if (box === flashBox) setTimeout(() => { if (alert.parentNode === box) alert.remove(); }, 4000);
 }
 
 function showCompletionFlash(message, type = 'success') {
@@ -190,13 +199,13 @@ async function attachLocationToFormData(formData) {
 
 async function sendPresencePing() {
   const loc = await getCurrentLocation(7000);
-  if (!loc) return;
+  const fid = activeFactoryId();
+  if (!loc || !fid) return;
   const fd = new FormData();
   fd.set('latitude', String(loc.latitude));
   fd.set('longitude', String(loc.longitude));
   fd.set('accuracy_m', String(loc.accuracy || 0));
-  const fid = factoryRequestForm?.querySelector('[name="factory_id"]')?.value || '';
-  if (fid) fd.set('factory_id', fid);
+  fd.set('factory_id', fid);
   try { await fetch('/presence/ping', { method: 'POST', body: fd }); } catch (_) {}
 }
 
@@ -210,7 +219,10 @@ if (factoryRequestForm) {
 
 async function submitFactoryRequest() {
   if (!factoryRequestForm) return;
+  const fid = activeFactoryId();
+  if (!fid) { showFlash('Please select a factory.', 'danger'); return; }
   const formData = new FormData(factoryRequestForm);
+  formData.set('factory_id', fid);
   const submitBtn = document.getElementById('factorySubmitBtn');
   const defaultText = submitBtn?.textContent || 'Submit Request';
 
@@ -250,6 +262,74 @@ async function submitFactoryRequest() {
   }
 }
 
+// ---- Standalone Bill Upload ----
+standaloneBillForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  await submitStandaloneBill();
+});
+
+async function submitStandaloneBill() {
+  const btn = document.getElementById('standaloneBillSubmitBtn');
+  if (!standaloneBillForm || btn.disabled) return;
+  const flash = (message, type) => showFlash(message, type, document.getElementById('billFlash'));
+  const fid = activeFactoryId();
+  const data = new FormData(standaloneBillForm);
+  const vendor = String(data.get('vendor_name') || '').trim();
+  const amount = Number(data.get('bill_amount'));
+  const date = String(data.get('bill_date') || '');
+  const file = document.getElementById('billFile').files[0];
+  if (!fid) return flash('Please select a factory.', 'danger');
+  if (!vendor) return flash('Please enter a vendor name.', 'danger');
+  if (!Number.isFinite(amount) || amount <= 0) return flash('Please enter a valid bill amount.', 'danger');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return flash('Please enter a valid bill date.', 'danger');
+  if (!file || !file.size) return flash('Please select a PDF or image file.', 'danger');
+  data.set('factory_id', fid);
+  data.set('vendor_name', vendor);
+  data.set('bill_amount', amount.toFixed(2));
+  data.set('bill_description', String(data.get('bill_description') || '').trim());
+  data.set('bill_image', file, file.name);
+
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'Uploading…';
+  flash('Uploading bill, please wait.', 'info');
+  try {
+    await attachLocationToFormData(data);
+    const res = await fetch('/requests/simple-bill', { method: 'POST', body: data });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok || res.redirected) {
+      const detail = typeof result.detail === 'string' ? result.detail : 'Unable to upload the bill.';
+      flash(detail, 'danger');
+      return;
+    }
+    standaloneBillForm.reset();
+    flash(result.message || 'Bill uploaded successfully.', 'success');
+    loadOwnRequests();
+  } catch (_) {
+    flash('Network error while uploading. Check My Requests before retrying.', 'danger');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
+function renderFactoryKpis(items) {
+  const counts = items ? [0, 0, 0, 0] : null;
+  if (counts) {
+    for (const item of items) {
+      const approval = String(item.approval_status || 'Pending').trim();
+      if (approval === 'Approved') counts[0]++;
+      if (item.completion_status === 'Completion Submitted') counts[1]++;
+      if (approval === 'Pending' || approval === 'Draft') counts[2]++;
+      if (item.completion_status === 'Awaiting Completion') counts[3]++;
+    }
+  }
+  ['kpiApproved', 'kpiSubmitted', 'kpiPending', 'kpiAction'].forEach((id, index) => {
+    const node = document.getElementById(id);
+    if (node) node.textContent = counts ? counts[index] : '—';
+  });
+}
+
 // ---- Badges ----
 function approvalBadge(status) {
   const map = {
@@ -276,23 +356,36 @@ function completionBadge(status) {
 
 // ---- Load Requests ----
 async function loadOwnRequests() {
-  if (!ownTableBody) return;
-  const params = new URLSearchParams();
+  const sequence = ++requestLoadSequence;
+  const fid = activeFactoryId();
+  if (!ownTableBody || !fid) return;
+  const params = new URLSearchParams({ factory_id: fid });
   const d = document.getElementById('fsDate')?.value;
   const s = document.getElementById('fsStatus')?.value;
   const c = document.getElementById('fsCompletion')?.value;
   if (d) { params.set('from_date', d); params.set('to_date', d); }
   if (s) params.set('status', s);
 
-  const res = await fetch(`/requests?${params.toString()}`);
-  const data = await res.json();
-  checkStatusChanges(data.items);
+  let items;
+  try {
+    const res = await fetch(`/requests?${params.toString()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (sequence !== requestLoadSequence || fid !== activeFactoryId() || !Array.isArray(data.items)) return;
+    items = data.items.filter(item => String(item.factory_id) === fid);
+  } catch (_) { return; }
+  checkStatusChanges(items);
+  if (!d && !s) {
+    renderFactoryKpis(items);
+  } else {
+    loadFactoryKpis(fid, sequence);
+  }
 
-  let filtered = data.items;
+  let filtered = items;
   if (c) filtered = filtered.filter(item => (item.completion_status || 'Pending') === c);
 
   // ---- Awaiting Completion section ----
-  const awaiting = data.items.filter(item => (item.completion_status || 'Pending') === 'Awaiting Completion');
+  const awaiting = items.filter(item => (item.completion_status || 'Pending') === 'Awaiting Completion');
   if (awaitingSection) awaitingSection.style.display = awaiting.length ? '' : 'none';
   if (awaitingTableBody) {
     awaitingTableBody.innerHTML = '';
@@ -341,6 +434,17 @@ async function loadOwnRequests() {
 }
 window.loadOwnRequests = loadOwnRequests;
 
+async function loadFactoryKpis(fid, sequence) {
+  try {
+    const params = new URLSearchParams({ factory_id: fid });
+    const res = await fetch(`/requests?${params.toString()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    if (sequence !== requestLoadSequence || fid !== activeFactoryId() || !Array.isArray(data.items)) return;
+    renderFactoryKpis(data.items.filter(item => String(item.factory_id) === fid));
+  } catch (_) {}
+}
+
 function fmtAmt(v) {
   const n = parseFloat(v);
   return isNaN(n) ? '0.00' : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -365,6 +469,8 @@ window.deleteOwn = deleteOwn;
 let completionModalInstance = null;
 
 async function openCompletionModal(requestId) {
+  const detailSequence = ++completionDetailSequence;
+  const fid = activeFactoryId();
   // Reset form
   document.getElementById('completionRemark').value = '';
   document.getElementById('completionFlash').innerHTML = '';
@@ -390,6 +496,8 @@ async function openCompletionModal(requestId) {
     const res = await fetch(`/requests/${requestId}/detail`);
     if (res.ok) {
       const d = await res.json();
+      if (detailSequence !== completionDetailSequence || fid !== activeFactoryId() ||
+          String(d.id) !== String(requestId) || String(d.factory_id) !== fid) return;
       document.getElementById('cfType').textContent = d.request_type || d.item_category || '—';
       document.getElementById('cfPurpose').textContent = d.purpose || d.item_name || '—';
       document.getElementById('cfRequested').textContent = parseFloat(d.final_amount || 0).toFixed(2);
@@ -446,6 +554,14 @@ async function submitCompletion() {
 window.submitCompletion = submitCompletion;
 
 // ---- Init ----
+activeFactorySelect?.addEventListener('change', () => {
+  if (ownTableBody) ownTableBody.textContent = '';
+  if (awaitingTableBody) awaitingTableBody.textContent = '';
+  if (awaitingSection) awaitingSection.style.display = 'none';
+  renderFactoryKpis(null);
+  loadOwnRequests();
+  sendPresencePing();
+});
 initFactoryNotifications();
 loadOwnRequests();
 sendPresencePing();
