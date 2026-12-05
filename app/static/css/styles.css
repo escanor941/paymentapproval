@@ -654,17 +654,93 @@ body {
 }
 
 @media (max-width: 767px) {
-    .factory-web .factory-web-header { padding: .8rem; }
+    /* The shared shell only compacts when it contains the Factory Panel. */
+    #wrapper:has(.factory-web) > .sidebar {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .25rem;
+        padding: .3rem .5rem !important;
+    }
+    #wrapper:has(.factory-web) > .sidebar > .sidebar-brand { display: none; }
+    #wrapper:has(.factory-web) > .sidebar > .mt-auto { padding-bottom: 0 !important; margin-top: 0 !important; }
+    #wrapper:has(.factory-web) > .content-area { min-width: 0; }
+    #wrapper:has(.factory-web) > .content-area > .topbar {
+        position: static;
+        padding: .35rem .65rem;
+    }
+    #wrapper:has(.factory-web) > .content-area > .topbar > h6 { display: none; }
+    #wrapper:has(.factory-web) > .content-area > section { padding: .5rem !important; }
+
+    .factory-web {
+        padding: .55rem;
+        border-radius: 12px;
+    }
+    .factory-web .factory-web-header { gap: .55rem; padding: .65rem; }
+    .factory-web .factory-web-logo { min-width: 2.5rem; min-height: 2.5rem; }
     .factory-web .factory-web-selector { flex: 1 1 100%; }
-    .factory-web .factory-kpis { gap: .55rem; }
-    .factory-web .factory-kpi { padding: .7rem !important; }
-    .factory-web .nav-tabs .nav-link { font-size: .84rem; padding: .48rem .59rem; }
-    .factory-web .factory-filters .form-control,
+    .factory-web .factory-web-selector .form-label { margin-bottom: .2rem; }
+    .factory-web .factory-kpis { gap: .45rem; }
+    .factory-web .factory-kpi { padding: .6rem !important; }
+    .factory-web .factory-kpi span { font-size: .78rem; line-height: 1.2; overflow-wrap: anywhere; }
+    .factory-web .factory-kpi strong { font-size: 1.5rem; }
+    .factory-web #factoryTabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .25rem;
+    }
+    .factory-web #factoryTabs .nav-link {
+        width: 100%;
+        height: 100%;
+        min-height: 44px;
+        padding: .35rem .2rem;
+        font-size: .82rem;
+        line-height: 1.15;
+    }
+    .factory-web .factory-filters > div { min-width: 0; }
     .factory-web .form-select,
-    .factory-web .form-control { font-size: 16px; }
-    .factory-web #ownTable { padding: .45rem; }
-    .factory-web #ownTable tbody > tr { border-color: var(--fw-border); }
-    .factory-web #ownTable td { text-align: end; overflow-wrap: anywhere; }
+    .factory-web .form-control {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px;
+    }
+    .factory-web input[type="date"] { min-inline-size: 0; }
+    .factory-web input[type="file"] { overflow: hidden; }
+    .factory-web .factory-web-form-card { padding: .75rem !important; }
+    .factory-web #ownTable { padding: .35rem; }
+    .factory-web #ownTable tbody > tr {
+        border-color: var(--fw-border);
+        padding: .5rem;
+    }
+    .factory-web #ownTable td {
+        display: grid;
+        grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+        gap: .4rem;
+        padding: .35rem .15rem;
+        color: var(--fw-text);
+        text-align: end;
+        overflow-wrap: anywhere;
+    }
     .factory-web #ownTable td::before { color: var(--fw-muted); text-align: start; }
-    .factory-web #ownTable td.actions-cell { text-align: start; }
+    .factory-web #ownTable .badge {
+        justify-self: end;
+        max-width: 100%;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.2;
+    }
+    .factory-web #ownTable td.actions-cell { display: block; text-align: start; }
+    .factory-web .actions-cell .btn,
+    .factory-web #awaitingTable .btn { min-height: 40px; }
+    .factory-web #awaitingSection .table-responsive { overscroll-behavior-x: contain; }
+    .factory-web #awaitingTable th,
+    .factory-web #awaitingTable td { padding: .45rem; }
+    .factory-web #awaitingTable td:nth-child(4) { min-width: 9rem; }
+    .factory-web .modal-dialog { margin: .5rem; }
+    .factory-web .modal-body,
+    .factory-web .modal-header,
+    .factory-web .modal-footer { padding: .75rem; }
+    .factory-web .modal-footer .btn { min-height: 44px; }
 }
