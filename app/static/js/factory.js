@@ -218,12 +218,12 @@ if (factoryRequestForm) {
 }
 
 async function submitFactoryRequest() {
-  if (!factoryRequestForm) return;
+  const submitBtn = document.getElementById('factorySubmitBtn');
+  if (!factoryRequestForm || submitBtn?.disabled) return;
   const fid = activeFactoryId();
   if (!fid) { showFlash('Please select a factory.', 'danger'); return; }
   const formData = new FormData(factoryRequestForm);
   formData.set('factory_id', fid);
-  const submitBtn = document.getElementById('factorySubmitBtn');
   const defaultText = submitBtn?.textContent || 'Submit Request';
 
   const requestType = (formData.get('request_type') || '').trim();
@@ -234,12 +234,10 @@ async function submitFactoryRequest() {
   if (!purpose) { showFlash('Purpose is required.', 'danger'); return; }
   if (!amount || amount <= 0) { showFlash('Amount must be greater than zero.', 'danger'); return; }
 
-  await attachLocationToFormData(formData);
-
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting…'; }
-  showFlash('Submitting request, please wait…', 'info');
-
   try {
+    showFlash('Submitting request, please wait…', 'info');
+    await attachLocationToFormData(formData);
     const res = await fetch('/requests/factory', { method: 'POST', body: formData });
     const data = await res.json();
     if (!res.ok) {
